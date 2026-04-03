@@ -1,0 +1,474 @@
+<!DOCTYPE html>
+<html lang="sw">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Mfumo wa Kusahihisha Mitihani - OCR otomatiki kwa Skan</title>
+    <!-- Tesseract.js OCR library -->
+    <script src="https://cdn.jsdelivr.net/npm/tesseract.js@5/dist/tesseract.min.js"></script>
+    <style>
+        * {
+            box-sizing: border-box;
+            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+        }
+        body {
+            background: #f0f2f5;
+            margin: 0;
+            padding: 20px;
+        }
+        .container {
+            max-width: 1400px;
+            margin: auto;
+        }
+        h1 {
+            color: #1e3c72;
+            text-align: center;
+        }
+        .card {
+            background: white;
+            border-radius: 16px;
+            box-shadow: 0 4px 12px rgba(0,0,0,0.1);
+            padding: 20px;
+            margin-bottom: 25px;
+        }
+        .grid-2 {
+            display: grid;
+            grid-template-columns: 1fr 1.5fr;
+            gap: 20px;
+        }
+        @media (max-width: 800px) {
+            .grid-2 { grid-template-columns: 1fr; }
+        }
+        .upload-area {
+            border: 2px dashed #4a90e2;
+            border-radius: 12px;
+            padding: 30px;
+            text-align: center;
+            background: #f9fcff;
+            cursor: pointer;
+            transition: 0.2s;
+        }
+        .upload-area:hover {
+            background: #eef5ff;
+        }
+        .btn {
+            background: #2c5282;
+            color: white;
+            border: none;
+            padding: 10px 20px;
+            border-radius: 8px;
+            cursor: pointer;
+            font-weight: bold;
+            margin-top: 10px;
+        }
+        .btn-success {
+            background: #2f855a;
+        }
+        .btn-warning {
+            background: #c05621;
+        }
+        .image-preview {
+            max-width: 100%;
+            max-height: 300px;
+            margin-top: 15px;
+            border-radius: 8px;
+            border: 1px solid #ccc;
+        }
+        .question-card {
+            border-left: 5px solid #3182ce;
+            background: #f7fafc;
+            margin-bottom: 20px;
+            padding: 15px;
+            border-radius: 12px;
+        }
+        .mcq-options {
+            display: flex;
+            gap: 15px;
+            flex-wrap: wrap;
+            margin: 10px 0;
+        }
+        input, textarea, select {
+            padding: 8px;
+            border-radius: 8px;
+            border: 1px solid #cbd5e0;
+            width: 100%;
+            margin-top: 5px;
+        }
+        .ocr-extracted {
+            background: #e6fffa;
+            padding: 8px;
+            border-radius: 8px;
+            font-size: 13px;
+            margin-top: 8px;
+        }
+        table {
+            width: 100%;
+            border-collapse: collapse;
+        }
+        th, td {
+            border: 1px solid #e2e8f0;
+            padding: 10px;
+            text-align: left;
+        }
+        th {
+            background: #edf2f7;
+        }
+        .spinner {
+            display: inline-block;
+            width: 20px;
+            height: 20px;
+            border: 3px solid #ccc;
+            border-top-color: #2c5282;
+            border-radius: 50%;
+            animation: spin 0.8s linear infinite;
+        }
+        @keyframes spin {
+            to { transform: rotate(360deg); }
+        }
+        .footer {
+            text-align: center;
+            margin-top: 20px;
+            color: #4a5568;
+        }
+    </style>
+</head>
+<body>
+<div class="container">
+    <h1>📄 Mfumo wa Kusahihisha Mitihani kwa OCR (Skan + Otomatiki)</h1>
+    <div class="sub" style="text-align:center; margin-bottom:20px;">Pakia skan ya karatasi → OCR inasoma majibu → Sahihisha MCQ moja kwa moja</div>
+
+    <div class="grid-2">
+        <!-- Left column: Upload & OCR -->
+        <div class="card">
+            <h3>📂 1. Pakia Skan ya Karatasi (Picha)</h3>
+            <div class="upload-area" id="uploadArea">
+                <p>📁 Bonyeza au Buruta Picha (JPG, PNG)</p>
+                <input type="file" id="fileInput" accept="image/jpeg,image/png">
+            </div>
+            <div id="previewContainer" style="text-align: center;"></div>
+            <button class="btn" id="ocrBtn" style="background:#2b6cb0;">🔍 Fanya OCR (Soma Majibu)</button>
+            <div id="ocrStatus" style="margin-top:10px; font-size:14px; color:#2d3748;"></div>
+        </div>
+
+        <!-- Right column: Student info + questions -->
+        <div class="card">
+            <h3>✏️ 2. Taarifa za Mwanafunzi</h3>
+            <div style="display: flex; gap: 15px; flex-wrap: wrap;">
+                <div style="flex:1"><label>Jina la Mwanafunzi:</label><input type="text" id="studentName" placeholder="Mf. Asha Juma"></div>
+                <div style="flex:1"><label>Darasa:</label><input type="text" id="studentClass" placeholder="Form 3A"></div>
+                <div style="flex:1"><label>Mtihani:</label><input type="text" id="examTitle" placeholder="Fizikia - Midterm"></div>
+            </div>
+        </div>
+    </div>
+
+    <div class="card">
+        <h3>📝 3. Maswali na Majibu Yaliyotambuliwa na OCR (Unaweza kurekebisha kwa mkono)</h3>
+        <div id="questionsContainer"></div>
+        <button class="btn btn-success" id="gradeBtn">✅ Sahihisha Mitihani (MCQ otomatiki + Essay mwongozo)</button>
+    </div>
+
+    <div class="card" id="resultsCard" style="display:none;">
+        <h3>📊 4. Matokeo ya Mwanafunzi</h3>
+        <div id="resultsArea"></div>
+    </div>
+    <div class="footer">
+        ⚡ OCR inatumia Tesseract.js - inavyoweza kutambua maandishi kwenye picha. Kwa usahihi zaidi, hakikisha skan ni wazi.
+    </div>
+</div>
+
+<script>
+    // ---------- DATA YA MTIHANI (MASWALI) ----------
+    const questionsData = [
+        { id: 1, type: "mcq", text: "Ni ipi kati ya hizi ni sayari ya mfumo wa jua?", options: ["Jua", "Mwezi", "Zuhura", "Nyota"], correct: "Zuhura", marks: 5 },
+        { id: 2, type: "mcq", text: "Nini kazi kuu ya moyo?", options: ["Kuchuja damu", "Kusukuma damu", "Kuhifadhi oksijeni", "Kuzalisha seli"], correct: "Kusukuma damu", marks: 5 },
+        { id: 3, type: "essay", text: "Eleza umuhimu wa elimu kwa maendeleo ya nchi (sentensi 3-5).", correct: null, marks: 10, rubric: "Ufafanuzi, mifano" },
+        { id: 4, type: "essay", text: "Taja na ueleze changamoto tatu za mazingira nchini Tanzania.", correct: null, marks: 10, rubric: "Changamoto halisi" }
+    ];
+
+    // Hifadhi majibu yaliyotambuliwa au kuingizwa
+    let currentOcrText = "";
+    let studentMcqAnswers = {};  // { questionId: "answer_text" }
+    let essayAnswers = {};
+
+    // RENDER maswali
+    function renderQuestions() {
+        const container = document.getElementById('questionsContainer');
+        container.innerHTML = '';
+        
+        questionsData.forEach((q, idx) => {
+            const qDiv = document.createElement('div');
+            qDiv.className = 'question-card';
+            
+            if (q.type === 'mcq') {
+                const savedAnswer = studentMcqAnswers[q.id] || '';
+                qDiv.innerHTML = `
+                    <div style="display:flex; justify-content:space-between;">
+                        <strong>Swali ${idx+1} (MCQ, Alama ${q.marks})</strong>
+                        <span style="background:#bee3f8; padding:2px 8px; border-radius:20px;">Chaguo Nyingi</span>
+                    </div>
+                    <p>${q.text}</p>
+                    <label><strong>Jibu la mwanafunzi (kutoka OCR au ingiza kwa mkono):</strong></label>
+                    <div class="mcq-options">
+                        ${q.options.map(opt => `
+                            <label style="margin-right: 15px;">
+                                <input type="radio" name="mcq_${q.id}" value="${opt}" ${savedAnswer === opt ? 'checked' : ''}> ${opt}
+                            </label>
+                        `).join('')}
+                    </div>
+                    <div class="ocr-extracted" id="ocrHint_${q.id}" style="font-size:12px;"></div>
+                    <div id="mcq-score-${q.id}" style="margin-top:5px; font-weight:bold;"></div>
+                `;
+            } 
+            else { // essay
+                const savedEssay = essayAnswers[q.id] || { text: '', score: 0, feedback: '' };
+                qDiv.innerHTML = `
+                    <div style="display:flex; justify-content:space-between;">
+                        <strong>Swali ${idx+1} (ESSAY, Alama ${q.marks})</strong>
+                        <span style="background:#fefcbf; padding:2px 8px; border-radius:20px;">Insha</span>
+                    </div>
+                    <p>${q.text}</p>
+                    <label><strong>Jibu la mwanafunzi (kutoka OCR au ingiza mwenyewe):</strong></label>
+                    <textarea rows="3" id="essay_${q.id}" placeholder="Jibu la mwanafunzi kutoka skan...">${savedEssay.text || ''}</textarea>
+                    <div style="display:flex; gap:15px; margin-top:10px;">
+                        <div style="flex:1"><label>Alama (0-${q.marks}):</label><input type="number" min="0" max="${q.marks}" id="essay_score_${q.id}" value="${savedEssay.score}" step="1"></div>
+                        <div style="flex:2"><label>Maoni:</label><input type="text" id="essay_feedback_${q.id}" placeholder="Mrejesho" value="${savedEssay.feedback}"></div>
+                    </div>
+                    <div class="ocr-extracted" id="ocrHint_${q.id}" style="font-size:12px;"></div>
+                `;
+            }
+            container.appendChild(qDiv);
+        });
+    }
+
+    // KUSANYA MAJIBU BAADA YA OCR AU KUREKEBISHA
+    function syncAnswersFromUI() {
+        // MCQ
+        questionsData.forEach(q => {
+            if (q.type === 'mcq') {
+                const selected = document.querySelector(`input[name="mcq_${q.id}"]:checked`);
+                if (selected) studentMcqAnswers[q.id] = selected.value;
+                else studentMcqAnswers[q.id] = '';
+            } else {
+                const text = document.getElementById(`essay_${q.id}`)?.value || '';
+                const score = parseInt(document.getElementById(`essay_score_${q.id}`)?.value || 0);
+                const feedback = document.getElementById(`essay_feedback_${q.id}`)?.value || '';
+                essayAnswers[q.id] = { text, score, feedback };
+            }
+        });
+    }
+
+    // OCR: TAFUTA MAJIBU KATIKA MAANDISHI YALIYOTAMBULIWA
+    function extractAnswersFromOCR(ocrFullText) {
+        // Jaribu kutafuta majibu ya MCQ: Tafuta maneno kama "1. A" au "1. Jua" au "Swali 1: Zuhura"
+        // Tunatumia logic rahisi: kwa kila swali la MCQ, tafuta namba ya swali na chaguo
+        let newMcqAnswers = {};
+        questionsData.forEach(q => {
+            if (q.type === 'mcq') {
+                let foundAnswer = '';
+                // Tafuta muundo kama "1. B" au "1: Zuhura" au "Swali 1 - Zuhura"
+                const patterns = [
+                    new RegExp(`${q.id}\\s*[\\.\\:\\-]\\s*([A-D]|${q.options.join('|')})`, 'i'),
+                    new RegExp(`Swali\\s*${q.id}[^\\n]*?([A-D]|${q.options.join('|')})`, 'i'),
+                    new RegExp(`Q${q.id}[^\\n]*?([A-D]|${q.options.join('|')})`, 'i')
+                ];
+                for (let pattern of patterns) {
+                    const match = ocrFullText.match(pattern);
+                    if (match && match[1]) {
+                        let candidate = match[1].trim();
+                        // Angalia kama candidate ni moja ya options
+                        if (q.options.some(opt => opt.toLowerCase() === candidate.toLowerCase())) {
+                            foundAnswer = candidate;
+                            break;
+                        }
+                        // Kama ni herufi A,B,C,D
+                        if (['A','B','C','D'].includes(candidate.toUpperCase())) {
+                            const index = candidate.toUpperCase().charCodeAt(0) - 65;
+                            if (q.options[index]) foundAnswer = q.options[index];
+                            break;
+                        }
+                    }
+                }
+                // Kama hakuna, jaribu kutafuta neno lolote kati ya options linalojitokeza karibu na namba ya swali
+                if (!foundAnswer) {
+                    const words = ocrFullText.split(/\s+/);
+                    for (let i = 0; i < words.length; i++) {
+                        if (words[i].includes(q.id.toString())) {
+                            for (let j = i; j < Math.min(i+15, words.length); j++) {
+                                if (q.options.some(opt => opt.toLowerCase() === words[j].toLowerCase().replace(/[^a-z]/gi,''))) {
+                                    foundAnswer = words[j];
+                                    break;
+                                }
+                            }
+                        }
+                    }
+                }
+                newMcqAnswers[q.id] = foundAnswer;
+            }
+        });
+        return newMcqAnswers;
+    }
+
+    // Fanya OCR kwenye picha iliyopakiwa
+    let uploadedImageUrl = null;
+    async function runOCR() {
+        if (!uploadedImageUrl) {
+            document.getElementById('ocrStatus').innerHTML = "❌ Hakuna picha iliyopakiwa. Pakia skan kwanza.";
+            return;
+        }
+        document.getElementById('ocrStatus').innerHTML = "<span class='spinner'></span> Inachambua picha... (hii inaweza kuchukua sekunde 5-15)";
+        
+        try {
+            const worker = await Tesseract.createWorker('swa+eng'); // Kiswahili + Kiingereza
+            await worker.loadLanguage('swa+eng');
+            await worker.initialize('swa+eng');
+            const { data: { text } } = await worker.recognize(uploadedImageUrl);
+            await worker.terminate();
+            
+            currentOcrText = text;
+            document.getElementById('ocrStatus').innerHTML = `✅ OCR imekamilika. Maandishi yaliyotambuliwa (sehemu): <br> <small>${text.substring(0, 400)}...</small>`;
+            
+            // Extract answers from OCR
+            const extracted = extractAnswersFromOCR(text);
+            // Update studentMcqAnswers
+            for (let qid in extracted) {
+                if (extracted[qid]) {
+                    studentMcqAnswers[parseInt(qid)] = extracted[qid];
+                }
+            }
+            // Re-render maswali ili kuonyesha majibu yaliyotambuliwa
+            renderQuestions();
+            // Onyesha kwenye sehemu ya OCR hint kwa kila swali
+            for (let qid in extracted) {
+                const hintDiv = document.getElementById(`ocrHint_${qid}`);
+                if (hintDiv && extracted[qid]) {
+                    hintDiv.innerHTML = `🔍 OCR ilitambua: "${extracted[qid]}"`;
+                }
+            }
+            // Pia onyesha full text katika console kwa debugging
+            console.log("OCR Full Text:", text);
+        } catch (err) {
+            console.error(err);
+            document.getElementById('ocrStatus').innerHTML = "❌ Hitilafu wakati wa OCR. Jaribu picha yenye maandishi wazi.";
+        }
+    }
+
+    // SAHIHISHA
+    function gradeAll() {
+        syncAnswersFromUI(); // kuhakikisha tunayo data ya hivi karibuni
+        const studentName = document.getElementById('studentName').value.trim();
+        if (!studentName) {
+            alert("Tafadhali ingiza jina la mwanafunzi.");
+            return;
+        }
+        
+        let totalScore = 0;
+        let totalPossible = 0;
+        let detailedResults = [];
+        
+        questionsData.forEach((q, idx) => {
+            totalPossible += q.marks;
+            if (q.type === 'mcq') {
+                const studentAns = studentMcqAnswers[q.id] || '';
+                const isCorrect = (studentAns.toLowerCase() === q.correct.toLowerCase());
+                const earned = isCorrect ? q.marks : 0;
+                totalScore += earned;
+                detailedResults.push({
+                    num: idx+1,
+                    text: q.text,
+                    type: 'MCQ',
+                    studentAns: studentAns || '(Hakuna)',
+                    correctAns: q.correct,
+                    earned: earned,
+                    max: q.marks,
+                    feedback: isCorrect ? 'Sahihi' : 'Sio sahihi'
+                });
+                const scoreSpan = document.getElementById(`mcq-score-${q.id}`);
+                if (scoreSpan) scoreSpan.innerHTML = `📌 Alama: ${earned}/${q.marks}`;
+            } 
+            else {
+                const essay = essayAnswers[q.id] || { text: '', score: 0, feedback: '' };
+                const earned = Math.min(q.marks, Math.max(0, essay.score));
+                totalScore += earned;
+                detailedResults.push({
+                    num: idx+1,
+                    text: q.text,
+                    type: 'ESSAY',
+                    studentAns: essay.text.substring(0, 120) + (essay.text.length>120?'...':''),
+                    correctAns: 'Mwalimu amekadiria',
+                    earned: earned,
+                    max: q.marks,
+                    feedback: essay.feedback || '-'
+                });
+            }
+        });
+        
+        const percentage = ((totalScore / totalPossible) * 100).toFixed(1);
+        const resultsArea = document.getElementById('resultsArea');
+        let html = `
+            <div style="background:#ebf8ff; padding:15px; border-radius:12px; margin-bottom:20px;">
+                <strong>🧑‍🎓 ${studentName}</strong> | ${document.getElementById('studentClass').value} | ${document.getElementById('examTitle').value}<br>
+                <strong>Jumla: ${totalScore}/${totalPossible} (${percentage}%)</strong>
+            </div>
+            <table><thead><tr><th>#</th><th>Swali</th><th>Aina</th><th>Jibu la Mwanafunzi</th><th>Jibu Sahihi/Maoni</th><th>Alama</th></tr></thead><tbody>
+        `;
+        detailedResults.forEach(r => {
+            html += `<tr><td>${r.num}</td><td>${r.text.substring(0,60)}</td><td>${r.type}</td><td>${r.studentAns}</td><td>${r.feedback}</td><td>${r.earned}/${r.max}</td></tr>`;
+        });
+        html += `</tbody></table><button class="btn" id="downloadResultsBtn">📥 Pakua Matokeo</button>`;
+        resultsArea.innerHTML = html;
+        document.getElementById('resultsCard').style.display = 'block';
+        
+        document.getElementById('downloadResultsBtn')?.addEventListener('click', () => {
+            let content = `MATOKEO YA ${studentName}\nJumla: ${totalScore}/${totalPossible} (${percentage}%)\n\n`;
+            detailedResults.forEach(r => {
+                content += `${r.num}. [${r.type}] ${r.text}\nJibu: ${r.studentAns}\nAlama: ${r.earned}/${r.max} | ${r.feedback}\n---\n`;
+            });
+            const blob = new Blob([content], {type: "text/plain"});
+            const link = document.createElement('a');
+            link.href = URL.createObjectURL(blob);
+            link.download = `matokeo_${studentName.replace(/\s/g,'_')}.txt`;
+            link.click();
+            URL.revokeObjectURL(link.href);
+        });
+    }
+    
+    // Upload & preview
+    const uploadArea = document.getElementById('uploadArea');
+    const fileInput = document.getElementById('fileInput');
+    const previewContainer = document.getElementById('previewContainer');
+    uploadArea.addEventListener('click', () => fileInput.click());
+    uploadArea.addEventListener('dragover', e => { e.preventDefault(); uploadArea.style.background = "#e2efff"; });
+    uploadArea.addEventListener('dragleave', () => { uploadArea.style.background = "#f9fcff"; });
+    uploadArea.addEventListener('drop', e => {
+        e.preventDefault();
+        uploadArea.style.background = "#f9fcff";
+        if(e.dataTransfer.files[0]) handleFile(e.dataTransfer.files[0]);
+    });
+    fileInput.addEventListener('change', e => { if(e.target.files.length) handleFile(e.target.files[0]); });
+    
+    function handleFile(file) {
+        if(!file.type.startsWith('image/')) {
+            alert("Tafadhali pakia picha ya skan (JPG/PNG)");
+            return;
+        }
+        const reader = new FileReader();
+        reader.onload = function(ev) {
+            uploadedImageUrl = ev.target.result;
+            previewContainer.innerHTML = `<img src="${uploadedImageUrl}" class="image-preview"><br><button class="btn-sm" id="clearPreview" style="background:#cbd5e0;">Ondoa</button>`;
+            document.getElementById('clearPreview')?.addEventListener('click', () => {
+                previewContainer.innerHTML = '';
+                uploadedImageUrl = null;
+                fileInput.value = '';
+                document.getElementById('ocrStatus').innerHTML = '';
+            });
+        };
+        reader.readAsDataURL(file);
+    }
+    
+    // Initialize
+    renderQuestions();
+    document.getElementById('ocrBtn').addEventListener('click', runOCR);
+    document.getElementById('gradeBtn').addEventListener('click', gradeAll);
+</script>
+</body>
+</html>
